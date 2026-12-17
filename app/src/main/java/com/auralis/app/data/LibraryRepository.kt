@@ -47,6 +47,7 @@ class LibraryRepository(
 
     suspend fun updatePlaybackProgress(
         bookId: String,
+        pageIndex: Int,
         chapterIndex: Int,
         chunkIndex: Int,
         positionMs: Long,
@@ -59,6 +60,7 @@ class LibraryRepository(
         }
         bookDao.updatePlaybackProgress(
             bookId = bookId,
+            pageIndex = pageIndex,
             chapterIndex = chapterIndex,
             chunkIndex = chunkIndex,
             positionMs = positionMs,

@@ -12,7 +12,7 @@
 
 <p>
   <a href="https://github.com/teakfool/auralis/releases/latest">
-    <img src="https://img.shields.io/badge/Download_APK-v1.0.0-1B4D3E?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+    <img src="https://img.shields.io/badge/Download_APK-v1.1.0-1B4D3E?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
   </a>
   <a href="https://github.com/teakfool/auralis/actions">
     <img src="https://img.shields.io/badge/Android_CI-Kotlin_2.0_%2B_Compose-2D6A4F?style=for-the-badge&logo=kotlin&logoColor=white" alt="Android CI" />
@@ -36,12 +36,12 @@
 
 ## 📲 Download & Install on Android
 
-Ready to test **Auralis V1** on your phone right now?
+Ready to test **Auralis v1.1.0** on your phone right now?
 
-1. Head to the **[Latest GitHub Release](https://github.com/teakfool/auralis/releases/latest)** and download **`auralis-v1.0.0-debug.apk`**.
+1. Head to the **[Latest GitHub Release](https://github.com/teakfool/auralis/releases/latest)** and download **`auralis-v1.1.0-debug.apk`**.
 2. Tap the downloaded APK on your Android phone (Android 8.0 / API 26+) and allow installation from your browser/files app.
 3. Open **Auralis** — two starter audiobooks are pre-loaded so you can press **Play** immediately!
-4. Visit the **Voices** tab and tap **Install** on **Kokoro-82M INT8 (98 MB)** for 100% offline, studio-grade neural narration across 11 US & UK voices — no API key required.
+4. Visit the **Voices** tab and tap **Install** on **Kokoro-82M INT8 (98 MB)** for 100% offline, studio-grade neural narration across 11 US & UK voices with verified `espeak-ng` G2P phonemization — no API key required.
 
 ---
 
@@ -58,21 +58,22 @@ Ready to test **Auralis V1** on your phone right now?
     <td width="50%" valign="top">
       <h3>🎧 Audible-Caliber Listening</h3>
       <ul>
-        <li><strong>Immersive Full-Screen Player</strong> with animated audio waveform & tactile cover art</li>
-        <li><strong>Synchronized Read-Along Card</strong> showing the spoken passage in calm editorial serif typography</li>
+        <li><strong>Instant-Start + 3-Chunk Background Queue</strong>: Opening 1–2 sentences play immediately while chunks <code>i+1</code>, <code>i+2</code>, and <code>i+3</code> pre-generate seamlessly in the background — plus 1-tap <strong>Buffer Chapter</strong> for flights</li>
+        <li><strong>Per-Book Instant Resume Cache</strong>: Synthesized WAV passages live in <code>filesDir/audiobooks/{bookId}/</code> with exact Room millisecond + PDF page resume</li>
+        <li><strong>Synchronized Read-Along Card</strong> showing the spoken passage &amp; PDF page in calm editorial serif typography</li>
         <li><strong>Precision Controls</strong>: 0.5x–3.0x speed, pitch tuning, custom Rewind/Forward jump intervals, and chapter drawer</li>
         <li><strong>Sleep Timer</strong> (10–60 min or End of Chapter) with gentle 10-second volume fade-out</li>
         <li><strong>Procedural Ambient Soundscapes</strong>: Gentle Rain, Fireside Warmth, Quiet Library, Morning Breeze</li>
-        <li><strong>Timestamped Bookmarks & Clips</strong> with personal notes</li>
+        <li><strong>Timestamped Bookmarks &amp; Clips</strong> with personal notes</li>
       </ul>
     </td>
     <td width="50%" valign="top">
       <h3>📚 Plex-Style Local Library</h3>
       <ul>
-        <li><strong>Local Folder Sync</strong> via Android Storage Access Framework (<code>ACTION_OPEN_DOCUMENT_TREE</code>) — point Auralis at your books folder and auto-import new titles</li>
-        <li><strong>Smart Shelves & Collections</strong>: Continue Listening hero card, Favorites, Recently Added, and custom Collection shelves</li>
-        <li><strong>Substantial Book Uploads</strong>: <strong>500 MB default</strong>, adjustable up to <strong>1 GB (1,024 MB)</strong> per document</li>
-        <li><strong>Multi-Format Streaming</strong>: PDF, EPUB, DOCX, TXT, and Markdown</li>
+        <li><strong>Clean PDF Margin Cropping</strong>: <code>PDFTextStripperByArea</code> crops the top &amp; bottom 8% of every PDF page + strips repeating running headers and page numbers before text hits the phonemizer</li>
+        <li><strong>Kokoro 510-Token Safe Chunking</strong>: Sentences split at ~150–240 words with runtime safety stitching so no word is ever clipped</li>
+        <li><strong>Local Folder Sync</strong> via Android Storage Access Framework (<code>ACTION_OPEN_DOCUMENT_TREE</code>)</li>
+        <li><strong>Substantial Book Uploads</strong>: <strong>500 MB default</strong>, adjustable up to <strong>1 GB (1,024 MB)</strong> per document (PDF, EPUB, DOCX, TXT, MD)</li>
         <li><strong>4 Refreshing Material 3 Themes</strong>: <em>Sunlit Sage</em>, <em>Nordic Mist</em>, <em>Warm Paper</em>, and <em>Twilight Indigo</em></li>
       </ul>
     </td>

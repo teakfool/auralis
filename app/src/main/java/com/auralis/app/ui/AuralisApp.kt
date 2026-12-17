@@ -66,6 +66,7 @@ fun AuralisApp(vm: AuralisViewModel = viewModel()) {
     val preferences by vm.preferences.collectAsState()
     val books by vm.books.collectAsState()
     val playbackState by vm.playbackState.collectAsState()
+    val bufferState by vm.bufferState.collectAsState()
     val bookmarks by vm.activeBookBookmarks.collectAsState()
     val importState by vm.importState.collectAsState()
     val cacheStats by vm.cacheStats.collectAsState()
@@ -253,6 +254,7 @@ fun AuralisApp(vm: AuralisViewModel = viewModel()) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     PlayerScreen(
                         playbackState = playbackState,
+                        bufferState = bufferState,
                         preferences = preferences,
                         bookmarks = bookmarks,
                         onClose = { isPlayerExpanded = false },
@@ -263,6 +265,7 @@ fun AuralisApp(vm: AuralisViewModel = viewModel()) {
                         onNextPassage = { vm.playbackController.nextPassage() },
                         onSeekWithinChunk = { vm.playbackController.seekWithinCurrentChunk(it) },
                         onSelectChapter = { vm.playbackController.seekToChapter(it) },
+                        onPrebufferChapter = { vm.playbackController.prebufferChapter(it) },
                         onJumpToBookmark = { bm ->
                             vm.playbackController.seekToChunk(bm.chunkIndex, bm.positionMs)
                         },

@@ -53,7 +53,8 @@ interface BookDao {
     @Query(
         """
         UPDATE books
-        SET currentChapterIndex = :chapterIndex,
+        SET currentPageIndex = :pageIndex,
+            currentChapterIndex = :chapterIndex,
             currentChunkIndex = :chunkIndex,
             currentPositionMs = :positionMs,
             progressFraction = :progressFraction,
@@ -63,6 +64,7 @@ interface BookDao {
     )
     suspend fun updatePlaybackProgress(
         bookId: String,
+        pageIndex: Int,
         chapterIndex: Int,
         chunkIndex: Int,
         positionMs: Long,

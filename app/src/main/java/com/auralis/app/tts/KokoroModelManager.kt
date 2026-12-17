@@ -185,7 +185,9 @@ class KokoroModelManager(
                 ?: continue
             val voicesFile = File(root, "voices.bin").takeIf { it.isFile && it.length() > 100L } ?: continue
             val tokensFile = File(root, "tokens.txt").takeIf { it.isFile && it.length() > 10L } ?: continue
-            val espeakDir = File(root, "espeak-ng-data").takeIf { it.isDirectory } ?: continue
+            val espeakDir = File(root, "espeak-ng-data").takeIf { dir ->
+                dir.isDirectory && listOf("phontab", "phonindex", "phondata").any { File(dir, it).isFile }
+            } ?: continue
 
             val lexicons = root.listFiles()
                 ?.filter { it.isFile && it.name.startsWith("lexicon") && it.name.endsWith(".txt") }

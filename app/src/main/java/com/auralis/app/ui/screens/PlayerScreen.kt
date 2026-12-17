@@ -72,6 +72,7 @@ import com.auralis.app.audio.PlaybackUiState
 import com.auralis.app.model.AmbientSoundscape
 import com.auralis.app.model.BookmarkItem
 import com.auralis.app.model.UserPreferences
+import com.auralis.app.tts.BufferQueueState
 import com.auralis.app.ui.components.BookCoverArt
 import com.auralis.app.ui.components.WaveformVisualizer
 
@@ -81,6 +82,7 @@ private enum class PlayerSheet { NONE, SPEED, CHAPTERS, SLEEP, AMBIENT, BOOKMARK
 @Composable
 fun PlayerScreen(
     playbackState: PlaybackUiState,
+    bufferState: BufferQueueState,
     preferences: UserPreferences,
     bookmarks: List<BookmarkItem>,
     onClose: () -> Unit,
@@ -91,6 +93,7 @@ fun PlayerScreen(
     onNextPassage: () -> Unit,
     onSeekWithinChunk: (Float) -> Unit,
     onSelectChapter: (Int) -> Unit,
+    onPrebufferChapter: (Int) -> Unit,
     onJumpToBookmark: (BookmarkItem) -> Unit,
     onAddBookmark: (String) -> Unit,
     onDeleteBookmark: (String) -> Unit,
@@ -108,6 +111,10 @@ fun PlayerScreen(
     var showAddBookmarkDialog by remember { mutableStateOf(false) }
 
     val coverPrimary = Color(book.coverPalette.primaryHex)
+    val bufferedAheadCount = (1..3).count { offset ->
+        (playbackState.currentChunkIndex + offset) in bufferState.bufferedChunkIndices
+    }
+    val currentPage = playbackState.currentChunk?.pageIndex ?: 0
 
     Box(
         modifier = modifier
@@ -147,8 +154,15 @@ fun PlayerScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     val engineLabel = (playbackState.activeEngineUsed ?: preferences.engineType).displayName
+                    val bufferChip = when {
+                        bufferState.prebufferingChapterTitle != null ->
+                            "Pre-buffering ${bufferState.chapterProgressDone}/${bufferState.chapterProgressTotal}"
+                        bufferedAheadCount > 0 -> "$bufferedAheadCount buffered ahead"
+                        playbackState.lastFromCache -> "Instant Cache"
+                        else -> "Streaming"
+                    }
                     Text(
-                        text = if (playbackState.lastFromCache) "$engineLabel · Offline Cache" else engineLabel,
+                        text = "$engineLabel · $bufferChip",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.clickable(onClick = onOpenVoiceStudio)
@@ -242,7 +256,10 @@ fun PlayerScreen(
                                 color = MaterialTheme.colorScheme.secondary
                             )
                             Text(
-                                text = "Part ${playbackState.currentChunkIndex + 1} of ${playbackState.chunks.size}",
+                                text = buildString {
+                                    if (currentPage > 0) append("Page $currentPage · ")
+                                    append("Part ${playbackState.currentChunkIndex + 1} of ${playbackState.chunks.size}")
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -445,10 +462,12 @@ fun PlayerScreen(
                 )
                 PlayerSheet.CHAPTERS -> ChaptersListSheet(
                     playbackState = playbackState,
+                    bufferState = bufferState,
                     onSelectChapter = {
                         onSelectChapter(it)
                         activeSheet = PlayerSheet.NONE
-                    }
+                    },
+                    onPrebufferChapter = onPrebufferChapter
                 )
                 PlayerSheet.SLEEP -> SleepTimerSheet(
                     currentMinutes = preferences.sleepTimerMinutes,
@@ -571,10 +590,20 @@ private fun SpeedCustomizationSheet(
 @Composable
 private fun ChaptersListSheet(
     playbackState: PlaybackUiState,
-    onSelectChapter: (Int) -> Unit
+    bufferState: BufferQueueState,
+    onSelectChapter: (Int) -> Unit,
+    onPrebufferChapter: (Int) -> Unit
 ) {
     Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
         Text("Chapters (${playbackState.chapters.size})", style = MaterialTheme.typography.headlineSmall)
+        if (bufferState.prebufferingChapterTitle != null) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = "Pre-buffering ${bufferState.prebufferingChapterTitle}: ${bufferState.chapterProgressDone}/${bufferState.chapterProgressTotal} passages...",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.secondary
+            )
+        }
         Spacer(Modifier.height(12.dp))
         LazyColumn(
             modifier = Modifier.height(320.dp),
@@ -610,12 +639,17 @@ private fun ChaptersListSheet(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        if (isCurrent) {
-                            Text(
-                                "Playing",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            TextButton(onClick = { onPrebufferChapter(chapter.index) }) {
+                                Text("Buffer", style = MaterialTheme.typography.labelLarge)
+                            }
+                            if (isCurrent) {
+                                Text(
+                                    "Playing",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }

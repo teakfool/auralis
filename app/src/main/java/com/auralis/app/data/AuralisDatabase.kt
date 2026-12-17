@@ -28,6 +28,7 @@ data class BookEntity(
     val totalChapters: Int,
     val totalChunks: Int,
     val estimatedDurationSec: Int,
+    val currentPageIndex: Int,
     val currentChapterIndex: Int,
     val currentChunkIndex: Int,
     val currentPositionMs: Long,
@@ -53,6 +54,7 @@ data class BookEntity(
         totalChapters = totalChapters,
         totalChunks = totalChunks,
         estimatedDurationSec = estimatedDurationSec,
+        currentPageIndex = currentPageIndex,
         currentChapterIndex = currentChapterIndex,
         currentChunkIndex = currentChunkIndex,
         currentPositionMs = currentPositionMs,
@@ -80,6 +82,7 @@ data class BookEntity(
             totalChapters = book.totalChapters,
             totalChunks = book.totalChunks,
             estimatedDurationSec = book.estimatedDurationSec,
+            currentPageIndex = book.currentPageIndex,
             currentChapterIndex = book.currentChapterIndex,
             currentChunkIndex = book.currentChunkIndex,
             currentPositionMs = book.currentPositionMs,
@@ -158,6 +161,7 @@ data class ChunkEntity(
     val bookId: String,
     val chapterIndex: Int,
     val chunkIndex: Int,
+    val pageIndex: Int,
     val text: String,
     val wordCount: Int,
     val estimatedDurationSec: Int
@@ -167,6 +171,7 @@ data class ChunkEntity(
         bookId = bookId,
         chapterIndex = chapterIndex,
         chunkIndex = chunkIndex,
+        pageIndex = pageIndex,
         text = text,
         wordCount = wordCount,
         estimatedDurationSec = estimatedDurationSec
@@ -178,6 +183,7 @@ data class ChunkEntity(
             bookId = chunk.bookId,
             chapterIndex = chunk.chapterIndex,
             chunkIndex = chunk.chunkIndex,
+            pageIndex = chunk.pageIndex,
             text = chunk.text,
             wordCount = chunk.wordCount,
             estimatedDurationSec = chunk.estimatedDurationSec
@@ -239,7 +245,7 @@ data class BookmarkEntity(
         ChunkEntity::class,
         BookmarkEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class AuralisDatabase : RoomDatabase() {

@@ -189,7 +189,10 @@ fun VoiceStudioScreen(
                                             }
                                         }
                                         Text(
-                                            "${pack.downloadSizeMb} MB · ${pack.speakerCount} voices · ${pack.language}",
+                                            text = buildString {
+                                                append("${pack.downloadSizeMb} MB · ${pack.speakerCount} voices · ${pack.language}")
+                                                if (installed) append(" · G2P espeak-ng Ready")
+                                            },
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.primary
                                         )

@@ -131,7 +131,16 @@ class GeminiTtsEngineAndCacheTest {
             cache = cache
         )
 
-        val chunk = NarrationChunk("k1", "b1", 0, 0, "A crisp autumn morning.", 4, 2)
+        val chunk = NarrationChunk(
+            id = "k1",
+            bookId = "b1",
+            chapterIndex = 0,
+            chunkIndex = 0,
+            pageIndex = 1,
+            text = "A crisp autumn morning.",
+            wordCount = 4,
+            estimatedDurationSec = 2
+        )
         val prefsWithoutKey = UserPreferences(
             engineType = TtsEngineType.GEMINI_FLASH_LITE_TTS,
             geminiApiKey = "" // Not configured -> should cleanly use offline fallback

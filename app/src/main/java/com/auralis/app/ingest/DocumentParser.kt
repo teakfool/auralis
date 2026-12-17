@@ -1,10 +1,12 @@
 package com.auralis.app.ingest
 
+import android.graphics.RectF
 import com.auralis.app.model.DocumentFormat
 import com.auralis.app.model.ParsedChapter
 import com.auralis.app.model.ParsedDocument
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.text.PDFTextStripperByArea
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
 import java.io.InputStream
@@ -15,11 +17,47 @@ import javax.xml.parsers.DocumentBuilderFactory
 import org.w3c.dom.Element
 
 /**
+ * Pure geometry helper computing the body content rectangle that excludes the top and bottom
+ * margins (default ~8% each) where PDFs place running headers, footers, and page numbers.
+ */
+data class PdfCropBounds(
+    val left: Float,
+    val top: Float,
+    val right: Float,
+    val bottom: Float
+) {
+    val width: Float get() = (right - left).coerceAtLeast(0f)
+    val height: Float get() = (bottom - top).coerceAtLeast(0f)
+}
+
+object PdfMarginCropper {
+    const val DEFAULT_VERTICAL_MARGIN_FRACTION = 0.08f
+    const val DEFAULT_HORIZONTAL_MARGIN_FRACTION = 0.02f
+
+    fun computeBodyRegion(
+        pageWidth: Float,
+        pageHeight: Float,
+        verticalMarginFraction: Float = DEFAULT_VERTICAL_MARGIN_FRACTION,
+        horizontalMarginFraction: Float = DEFAULT_HORIZONTAL_MARGIN_FRACTION
+    ): PdfCropBounds {
+        val vFrac = verticalMarginFraction.coerceIn(0f, 0.25f)
+        val hFrac = horizontalMarginFraction.coerceIn(0f, 0.15f)
+        val left = pageWidth * hFrac
+        val right = pageWidth * (1f - hFrac)
+        val top = pageHeight * vFrac
+        val bottom = pageHeight * (1f - vFrac)
+        return PdfCropBounds(left = left, top = top, right = right, bottom = bottom)
+    }
+}
+
+/**
  * Streaming parsers for PDF, EPUB, DOCX, TXT, and Markdown.
  * Designed to handle very large books (up to 500 MB - 1 GB) without loading entire
  * uncompressed documents into memory simultaneously.
  */
 object DocumentParser {
+
+    private const val BODY_REGION_KEY = "auralis_body"
 
     fun parseStream(
         inputStream: InputStream,
@@ -50,8 +88,9 @@ object DocumentParser {
     }
 
     /**
-     * Streams a PDF page-by-page using PDFBox-Android so massive multi-hundred-page PDFs
-     * stay well within Android's memory envelope.
+     * Streams a PDF page-by-page using PDFBox-Android's [PDFTextStripperByArea], cropping the
+     * top & bottom ~8% margins on every page so headers, footers, and page numbers are stripped
+     * BEFORE text ever hits the G2P phonemizer and Kokoro-82M TTS engine.
      */
     fun parsePdf(
         inputStream: InputStream,
@@ -67,32 +106,67 @@ object DocumentParser {
             val description = info?.subject?.trim().orEmpty()
 
             val totalPages = document.numberOfPages.coerceAtLeast(1)
-            val stripper = PDFTextStripper().apply {
+            val areaStripper = PDFTextStripperByArea().apply {
+                sortByPosition = true
+            }
+            val fallbackStripper = PDFTextStripper().apply {
                 sortByPosition = true
             }
 
-            val paragraphs = mutableListOf<String>()
-            for (page in 1..totalPages) {
-                stripper.startPage = page
-                stripper.endPage = page
-                val pageText = TextChunker.normalizeForNarration(stripper.getText(document))
-                if (pageText.isNotBlank()) {
-                    pageText.split(Regex("""\n\s*\n"""))
-                        .map { it.replace('\n', ' ').trim() }
-                        .filter { it.isNotBlank() }
-                        .forEach { paragraphs.add(it) }
+            val rawPages = ArrayList<String>(totalPages)
+            for (pageIdx in 0 until totalPages) {
+                val page = document.getPage(pageIdx)
+                val box = page.cropBox ?: page.mediaBox
+                var extracted = ""
+
+                if (box != null && box.width > 10f && box.height > 10f) {
+                    val bounds = PdfMarginCropper.computeBodyRegion(box.width, box.height)
+                    val rect = RectF(bounds.left, bounds.top, bounds.right, bounds.bottom)
+                    areaStripper.removeRegion(BODY_REGION_KEY)
+                    areaStripper.addRegion(BODY_REGION_KEY, rect)
+                    areaStripper.extractRegions(page)
+                    extracted = areaStripper.getTextForRegion(BODY_REGION_KEY).orEmpty()
                 }
 
-                if (page == totalPages || page % 5 == 0) {
-                    val fraction = 0.1f + (page.toFloat() / totalPages.toFloat()) * 0.8f
-                    onProgress(fraction, "Reading page $page of $totalPages...")
+                // Fallback for title/cover pages where content sits in the top margin
+                if (extracted.isBlank()) {
+                    fallbackStripper.startPage = pageIdx + 1
+                    fallbackStripper.endPage = pageIdx + 1
+                    extracted = fallbackStripper.getText(document).orEmpty()
+                }
+
+                rawPages.add(extracted)
+
+                if (pageIdx == totalPages - 1 || (pageIdx + 1) % 5 == 0) {
+                    val fraction = 0.1f + ((pageIdx + 1).toFloat() / totalPages.toFloat()) * 0.78f
+                    onProgress(fraction, "Cropping & reading page ${pageIdx + 1} of $totalPages...")
                 }
             }
 
-            onProgress(0.95f, "Organizing chapters...")
+            onProgress(0.90f, "Stripping headers, footers & page numbers...")
+            val repeatedNoise = TextChunker.detectRepeatedRunningHeaders(rawPages)
+
+            val paragraphs = mutableListOf<String>()
+            val paragraphPages = mutableListOf<Int>()
+
+            rawPages.forEachIndexed { zeroBasedPage, rawText ->
+                val cleanPage = TextChunker.stripNoiseLines(rawText, repeatedNoise)
+                if (cleanPage.isNotBlank()) {
+                    cleanPage.split(Regex("""\n\s*\n"""))
+                        .map { it.replace('\n', ' ').trim() }
+                        .filter { it.isNotBlank() }
+                        .forEach { para ->
+                            paragraphs.add(para)
+                            paragraphPages.add(zeroBasedPage + 1)
+                        }
+                }
+            }
+
+            onProgress(0.96f, "Building Kokoro-ready chapters...")
             val chapters = TextChunker.detectChaptersFromParagraphs(
                 paragraphs = paragraphs,
-                fallbackTitle = "Chapter 1"
+                fallbackTitle = "Chapter 1",
+                paragraphPages = paragraphPages
             )
             val totalWords = chapters.sumOf { ch -> ch.paragraphs.sumOf { TextChunker.countWords(it) } }
 
@@ -125,7 +199,6 @@ object DocumentParser {
             while (entry != null) {
                 if (!entry.isDirectory) {
                     val lower = entry.name.lowercase()
-                    // Only load XML/OPF/HTML text assets; skip large images/fonts to save RAM!
                     if (lower.endsWith(".xml") || lower.endsWith(".opf") ||
                         lower.endsWith(".xhtml") || lower.endsWith(".html") || lower.endsWith(".htm")
                     ) {
@@ -206,7 +279,8 @@ object DocumentParser {
                     ParsedChapter(
                         index = chapters.size,
                         title = heading?.takeIf { it.isNotBlank() } ?: "Chapter ${chapters.size + 1}",
-                        paragraphs = paras
+                        paragraphs = paras,
+                        paragraphPages = List(paras.size) { idx + 1 }
                     )
                 )
             }
@@ -366,9 +440,9 @@ object DocumentParser {
     private fun cleanMarkdownIfNeeded(text: String, format: DocumentFormat): String {
         if (format != DocumentFormat.MARKDOWN) return text
         return text
-            .replace(Regex("""!\[[^\]]*]\([^)]*\)"""), "") // images
-            .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1") // links -> label
-            .replace(Regex("""[*_`~]{1,3}"""), "") // emphasis/code markers
+            .replace(Regex("""!\[[^\]]*]\([^)]*\)"""), "")
+            .replace(Regex("""\[([^\]]+)]\([^)]*\)"""), "$1")
+            .replace(Regex("""[*_`~]{1,3}"""), "")
             .trim()
     }
 

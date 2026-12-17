@@ -78,6 +78,7 @@ data class BookItem(
     val totalChapters: Int,
     val totalChunks: Int,
     val estimatedDurationSec: Int,
+    val currentPageIndex: Int = 0,
     val currentChapterIndex: Int = 0,
     val currentChunkIndex: Int = 0,
     val currentPositionMs: Long = 0L,
@@ -123,6 +124,7 @@ data class NarrationChunk(
     val bookId: String,
     val chapterIndex: Int,
     val chunkIndex: Int,
+    val pageIndex: Int = 0,
     val text: String,
     val wordCount: Int,
     val estimatedDurationSec: Int
@@ -153,7 +155,8 @@ data class ParsedDocument(
 data class ParsedChapter(
     val index: Int,
     val title: String,
-    val paragraphs: List<String>
+    val paragraphs: List<String>,
+    val paragraphPages: List<Int> = emptyList()
 )
 
 fun formatByteSize(bytes: Long): String {

@@ -71,6 +71,7 @@ class AuralisViewModel(application: Application) : AndroidViewModel(application)
     )
 
     val playbackState: StateFlow<PlaybackUiState> = playbackController.state
+    val bufferState = playbackController.bufferState
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val activeBookBookmarks: StateFlow<List<BookmarkItem>> = playbackState
@@ -188,7 +189,11 @@ class AuralisViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun deleteBook(bookId: String) {
-        viewModelScope.launch { libraryRepo.deleteBook(bookId) }
+        viewModelScope.launch {
+            libraryRepo.deleteBook(bookId)
+            audioCache.deleteBookCache(bookId)
+            refreshCacheStats()
+        }
     }
 
     fun addBookmarkForCurrentMoment(note: String) {

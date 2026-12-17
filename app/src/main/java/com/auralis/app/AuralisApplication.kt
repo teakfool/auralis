@@ -65,7 +65,7 @@ class AuralisApplication : Application() {
         preferencesRepository = PreferencesRepository(applicationContext)
         importManager = LibraryImportManager(applicationContext)
 
-        audioCache = AudioChunkCache(File(filesDir, "audio_narration_cache"))
+        audioCache = AudioChunkCache(File(filesDir, "audiobooks"))
         kokoroModelManager = KokoroModelManager(File(filesDir, "kokoro_onnx_models"))
         systemTtsEngine = AndroidSystemTtsEngine(applicationContext)
         localNeuralEngine = LocalNeuralTtsEngine(

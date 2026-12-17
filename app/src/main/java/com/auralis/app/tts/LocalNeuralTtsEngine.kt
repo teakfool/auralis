@@ -1,5 +1,6 @@
 package com.auralis.app.tts
 
+import com.auralis.app.ingest.TextChunker
 import com.auralis.app.model.TtsEngineType
 import com.k2fsa.sherpa.onnx.OfflineTts
 import com.k2fsa.sherpa.onnx.OfflineTtsConfig
@@ -15,8 +16,8 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Pure-Kotlin 16-bit PCM RIFF WAV encoder used as a deterministic fallback and tested directly
- * on the JVM without requiring Android native libraries.
+ * Pure-Kotlin 16-bit PCM RIFF WAV encoder used both for multi-segment Kokoro stitching and
+ * as a deterministic WAV writer verified directly in JVM unit tests.
  */
 object WavFileWriter {
     fun writeFloatSamplesToWav(
@@ -58,16 +59,40 @@ object WavFileWriter {
             fos.write(pcmBuf.array())
         }
     }
+
+    /**
+     * Concatenates multiple PCM sample arrays with a brief natural silence gap between them.
+     */
+    fun concatenateWithSilence(
+        segments: List<FloatArray>,
+        sampleRate: Int,
+        silenceGapMs: Int = 180
+    ): FloatArray {
+        if (segments.isEmpty()) return FloatArray(0)
+        if (segments.size == 1) return segments.first()
+
+        val gapSamples = ((sampleRate * silenceGapMs) / 1000).coerceAtLeast(0)
+        val totalLen = segments.sumOf { it.size } + gapSamples * (segments.size - 1)
+        val out = FloatArray(totalLen)
+        var offset = 0
+        segments.forEachIndexed { idx, seg ->
+            seg.copyInto(out, destinationOffset = offset)
+            offset += seg.size
+            if (idx < segments.lastIndex) {
+                offset += gapSamples // FloatArray is already zero-initialized (silence)
+            }
+        }
+        return out
+    }
 }
 
 /**
- * Native On-Device Kokoro-82M ONNX Neural TTS Engine powered by Sherpa-ONNX (C++ JNI + ONNX Runtime).
+ * Native On-Device Kokoro-82M ONNX Neural TTS Engine powered by Sherpa-ONNX (C++ JNI + ONNX Runtime
+ * + bundled local `espeak-ng` G2P phonemizer).
  *
- * Runs 100% locally on Android phones with zero cloud API fees, full privacy for personal documents,
- * and studio-grade audiobook prosody across 11 US/UK English (or 53 multilingual) voices.
- *
- * If the user has not downloaded a Kokoro-82M model pack yet, transparently delegates to
- * [fallbackEngine] so first-launch playback stays instant and hassle-free.
+ * Enforces Kokoro-82M's 510-phoneme-token limit at runtime via [TextChunker.splitForKokoroTokenLimit]:
+ * any passage exceeding ~240 words is transparently split into safe sub-segments, synthesized,
+ * and stitched into a single seamless WAV file so no word is ever clipped.
  */
 class LocalNeuralTtsEngine(
     private val modelManager: KokoroModelManager,
@@ -100,27 +125,58 @@ class LocalNeuralTtsEngine(
                 val requestedSid = KokoroVoiceCatalog.resolveSpeakerId(request.voiceId)
                     .coerceIn(0, maxSid)
 
-                val generated = tts.generate(
-                    text = request.text,
-                    sid = requestedSid,
-                    speed = 1.0f // Playback speed is adjusted cleanly in real time by Media3 ExoPlayer
-                )
-
-                if (generated.samples.isEmpty()) {
+                // Ironclad runtime guard: never feed more than ~240 words (<510 phoneme tokens) per call
+                val safeSegments = TextChunker.splitForKokoroTokenLimit(request.text)
+                if (safeSegments.isEmpty()) {
                     return@withLock SynthesisResult.Error(
-                        message = "Kokoro-82M produced empty audio for this passage.",
+                        message = "Passage contained no speakable text.",
                         recoverableWithOfflineFallback = true
                     )
                 }
 
-                destinationFile.parentFile?.mkdirs()
-                val saved = runCatching { generated.save(destinationFile.absolutePath) }.getOrDefault(false)
-                if (!saved || !destinationFile.exists() || destinationFile.length() <= 44L) {
-                    WavFileWriter.writeFloatSamplesToWav(
-                        samples = generated.samples,
-                        sampleRate = generated.sampleRate,
-                        destinationFile = destinationFile
+                if (safeSegments.size == 1) {
+                    val generated = tts.generate(
+                        text = safeSegments.first(),
+                        sid = requestedSid,
+                        speed = 1.0f // Playback speed adjusted live by Media3 ExoPlayer
                     )
+                    if (generated.samples.isEmpty()) {
+                        return@withLock SynthesisResult.Error(
+                            message = "Kokoro-82M produced empty audio for this passage.",
+                            recoverableWithOfflineFallback = true
+                        )
+                    }
+                    destinationFile.parentFile?.mkdirs()
+                    val saved = runCatching { generated.save(destinationFile.absolutePath) }.getOrDefault(false)
+                    if (!saved || !destinationFile.exists() || destinationFile.length() <= 44L) {
+                        WavFileWriter.writeFloatSamplesToWav(
+                            samples = generated.samples,
+                            sampleRate = generated.sampleRate,
+                            destinationFile = destinationFile
+                        )
+                    }
+                } else {
+                    val pcmSegments = mutableListOf<FloatArray>()
+                    var sampleRate = 24000
+                    for (segText in safeSegments) {
+                        val generated = tts.generate(
+                            text = segText,
+                            sid = requestedSid,
+                            speed = 1.0f
+                        )
+                        if (generated.samples.isNotEmpty()) {
+                            sampleRate = generated.sampleRate
+                            pcmSegments.add(generated.samples)
+                        }
+                    }
+                    if (pcmSegments.isEmpty()) {
+                        return@withLock SynthesisResult.Error(
+                            message = "Kokoro-82M produced empty audio across split segments.",
+                            recoverableWithOfflineFallback = true
+                        )
+                    }
+                    val stitched = WavFileWriter.concatenateWithSilence(pcmSegments, sampleRate)
+                    WavFileWriter.writeFloatSamplesToWav(stitched, sampleRate, destinationFile)
                 }
 
                 SynthesisResult.AudioFileReady(
@@ -130,7 +186,6 @@ class LocalNeuralTtsEngine(
                     mimeType = "audio/wav"
                 )
             } catch (t: Throwable) {
-                // Covers UnsatisfiedLinkError on non-Android JVM tests or corrupted pack files
                 SynthesisResult.Error(
                     message = "Kokoro-82M ONNX error: ${t.localizedMessage ?: t.javaClass.simpleName}",
                     recoverableWithOfflineFallback = true

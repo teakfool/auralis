@@ -145,8 +145,11 @@ class PlaybackController(
         })
     }
 
+    val bufferState = ttsOrchestrator.bufferState
+
     fun openAndPlayBook(book: BookItem, startFromSaved: Boolean = true) {
         scope.launch {
+            ttsOrchestrator.resetBufferTracking()
             val chapters = libraryRepository.getChapters(book.id)
             val chunks = libraryRepository.getChunks(book.id)
             if (chunks.isEmpty()) {
@@ -173,6 +176,20 @@ class PlaybackController(
             }
             playChunk(startChunk, seekMs = startPos, autoPlay = true)
         }
+    }
+
+    fun prebufferChapter(chapterIndex: Int) {
+        val current = _state.value
+        val book = current.activeBook ?: return
+        val chapter = current.chapters.firstOrNull { it.index == chapterIndex } ?: return
+        val chapterChunks = current.chunks.filter { it.chapterIndex == chapterIndex }
+        ttsOrchestrator.prebufferChapter(
+            scope = scope,
+            chapterTitle = chapter.title,
+            chapterChunks = chapterChunks,
+            prefs = preferencesProvider(),
+            overrideVoiceId = book.preferredVoiceId
+        )
     }
 
     fun togglePlayPause() {
@@ -351,9 +368,14 @@ class PlaybackController(
                     if (seekMs > 0L) player.seekTo(seekMs)
                     if (autoPlay) player.play()
 
-                    // Prefetch the next passage smoothly in the background
-                    val nextChunk = current.chunks.getOrNull(chunkIndex + 1)
-                    ttsOrchestrator.prefetchNextChunk(scope, nextChunk, prefs, book.preferredVoiceId)
+                    // Audible-like Background Generation Queue: pre-buffer chunks i+1, i+2, i+3
+                    ttsOrchestrator.bufferAhead(
+                        scope = scope,
+                        allChunks = current.chunks,
+                        currentIndex = chunkIndex,
+                        prefs = prefs,
+                        overrideVoiceId = book.preferredVoiceId
+                    )
                     persistCurrentPosition()
                 }
                 is SynthesisResult.Error -> {
@@ -427,7 +449,7 @@ class PlaybackController(
                     )
                 }
                 tick++
-                if (tick % 10 == 0) {
+                if (tick % 6 == 0) { // Persist exact millisecond offset every 3 seconds
                     persistCurrentPosition()
                 }
                 delay(500L)
@@ -438,10 +460,13 @@ class PlaybackController(
     private fun persistCurrentPosition() {
         val current = _state.value
         val book = current.activeBook ?: return
-        val chapterIdx = current.currentChunk?.chapterIndex ?: 0
+        val activeChunk = current.currentChunk
+        val chapterIdx = activeChunk?.chapterIndex ?: 0
+        val pageIdx = activeChunk?.pageIndex ?: 0
         scope.launch(Dispatchers.IO) {
             libraryRepository.updatePlaybackProgress(
                 bookId = book.id,
+                pageIndex = pageIdx,
                 chapterIndex = chapterIdx,
                 chunkIndex = current.currentChunkIndex,
                 positionMs = current.currentPositionMs,
