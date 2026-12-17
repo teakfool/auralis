@@ -78,8 +78,17 @@ fun HomeScreen(
     val collections = remember(books) {
         books.groupBy { it.collectionTag }.entries.sortedByDescending { it.value.size }
     }
-    val currentVoice = remember(preferences.selectedVoiceId) {
-        CuratedVoices.findById(preferences.selectedVoiceId)
+    val activeVoiceLabel = remember(preferences.engineType, preferences.selectedVoiceId, preferences.selectedKokoroVoiceId) {
+        when (preferences.engineType) {
+            com.auralis.app.model.TtsEngineType.LOCAL_NEURAL_KOKORO -> {
+                val kv = com.auralis.app.tts.KokoroVoiceCatalog.findById(preferences.selectedKokoroVoiceId)
+                "${kv.displayName} (${kv.accent})"
+            }
+            else -> {
+                val gv = CuratedVoices.findById(preferences.selectedVoiceId)
+                "${gv.displayName} (${preferences.stylePreset.displayName})"
+            }
+        }
     }
 
     LazyColumn(
@@ -189,7 +198,7 @@ fun HomeScreen(
                         )
                         Spacer(Modifier.width(10.dp))
                         Text(
-                            text = "${preferences.engineType.displayName} · ${currentVoice.displayName} (${preferences.stylePreset.displayName})",
+                            text = "${preferences.engineType.displayName} · $activeVoiceLabel",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,

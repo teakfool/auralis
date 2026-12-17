@@ -26,6 +26,8 @@ class PreferencesRepository(private val context: Context) {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val ENGINE_TYPE = stringPreferencesKey("engine_type")
         val SELECTED_VOICE = stringPreferencesKey("selected_voice")
+        val SELECTED_KOKORO_VOICE = stringPreferencesKey("selected_kokoro_voice")
+        val SELECTED_KOKORO_PACK = stringPreferencesKey("selected_kokoro_pack")
         val STYLE_PRESET = stringPreferencesKey("style_preset")
         val CUSTOM_STYLE = stringPreferencesKey("custom_style")
         val PLAYBACK_SPEED = floatPreferencesKey("playback_speed")
@@ -46,67 +48,47 @@ class PreferencesRepository(private val context: Context) {
     }
 
     val preferencesFlow: Flow<UserPreferences> = context.auralisDataStore.data.map { p ->
-        UserPreferences(
-            themeMode = p[Keys.THEME_MODE]?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
-                ?: AppThemeMode.SUNLIT_SAGE,
-            engineType = p[Keys.ENGINE_TYPE]?.let { runCatching { TtsEngineType.valueOf(it) }.getOrNull() }
-                ?: TtsEngineType.ANDROID_SYSTEM_TTS,
-            selectedVoiceId = p[Keys.SELECTED_VOICE] ?: "Sulafat",
-            stylePreset = p[Keys.STYLE_PRESET]?.let { runCatching { NarrationStylePreset.valueOf(it) }.getOrNull() }
-                ?: NarrationStylePreset.STORYTELLER,
-            customStyleOverride = p[Keys.CUSTOM_STYLE] ?: "",
-            playbackSpeed = (p[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.5f, 3.0f),
-            voicePitch = (p[Keys.VOICE_PITCH] ?: 1.0f).coerceIn(0.7f, 1.4f),
-            skipBackwardSec = (p[Keys.SKIP_BACKWARD] ?: 15).coerceIn(5, 60),
-            skipForwardSec = (p[Keys.SKIP_FORWARD] ?: 30).coerceIn(5, 60),
-            paragraphPauseMs = (p[Keys.PARAGRAPH_PAUSE] ?: 450).coerceIn(100, 1500),
-            sleepTimerMinutes = p[Keys.SLEEP_TIMER] ?: 0,
-            sleepFadeOutEnabled = p[Keys.SLEEP_FADE_OUT] ?: true,
-            ambientSoundscape = p[Keys.AMBIENT_SOUNDSCAPE]?.let { runCatching { AmbientSoundscape.valueOf(it) }.getOrNull() }
-                ?: AmbientSoundscape.NONE,
-            ambientVolume = (p[Keys.AMBIENT_VOLUME] ?: 0.18f).coerceIn(0f, 0.7f),
-            showReadAlongText = p[Keys.SHOW_READ_ALONG] ?: true,
-            autoPrefetchNextChunk = p[Keys.AUTO_PREFETCH] ?: true,
-            maxUploadSizeMb = (p[Keys.MAX_UPLOAD_MB] ?: FileSizePolicy.DEFAULT_MAX_FILE_SIZE_MB)
-                .coerceIn(FileSizePolicy.MIN_CONFIGURABLE_LIMIT_MB, FileSizePolicy.MAX_CONFIGURABLE_LIMIT_MB),
-            maxAudioCacheMb = (p[Keys.MAX_CACHE_MB] ?: 1024).coerceIn(128, 4096),
-            geminiApiKey = p[Keys.GEMINI_API_KEY] ?: "",
-            plexSyncFolderUri = p[Keys.PLEX_SYNC_FOLDER_URI] ?: ""
-        )
+        fromPrefs(p)
     }
+
+    private fun fromPrefs(p: Preferences): UserPreferences = UserPreferences(
+        themeMode = p[Keys.THEME_MODE]?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
+            ?: AppThemeMode.SUNLIT_SAGE,
+        engineType = p[Keys.ENGINE_TYPE]?.let { runCatching { TtsEngineType.valueOf(it) }.getOrNull() }
+            ?: TtsEngineType.LOCAL_NEURAL_KOKORO,
+        selectedVoiceId = p[Keys.SELECTED_VOICE] ?: "Sulafat",
+        selectedKokoroVoiceId = p[Keys.SELECTED_KOKORO_VOICE] ?: "af_bella",
+        selectedKokoroPackId = p[Keys.SELECTED_KOKORO_PACK] ?: "kokoro-int8-en-v0_19",
+        stylePreset = p[Keys.STYLE_PRESET]?.let { runCatching { NarrationStylePreset.valueOf(it) }.getOrNull() }
+            ?: NarrationStylePreset.STORYTELLER,
+        customStyleOverride = p[Keys.CUSTOM_STYLE] ?: "",
+        playbackSpeed = (p[Keys.PLAYBACK_SPEED] ?: 1.0f).coerceIn(0.5f, 3.0f),
+        voicePitch = (p[Keys.VOICE_PITCH] ?: 1.0f).coerceIn(0.7f, 1.4f),
+        skipBackwardSec = (p[Keys.SKIP_BACKWARD] ?: 15).coerceIn(5, 60),
+        skipForwardSec = (p[Keys.SKIP_FORWARD] ?: 30).coerceIn(5, 60),
+        paragraphPauseMs = (p[Keys.PARAGRAPH_PAUSE] ?: 450).coerceIn(100, 1500),
+        sleepTimerMinutes = p[Keys.SLEEP_TIMER] ?: 0,
+        sleepFadeOutEnabled = p[Keys.SLEEP_FADE_OUT] ?: true,
+        ambientSoundscape = p[Keys.AMBIENT_SOUNDSCAPE]?.let { runCatching { AmbientSoundscape.valueOf(it) }.getOrNull() }
+            ?: AmbientSoundscape.NONE,
+        ambientVolume = (p[Keys.AMBIENT_VOLUME] ?: 0.18f).coerceIn(0f, 0.7f),
+        showReadAlongText = p[Keys.SHOW_READ_ALONG] ?: true,
+        autoPrefetchNextChunk = p[Keys.AUTO_PREFETCH] ?: true,
+        maxUploadSizeMb = (p[Keys.MAX_UPLOAD_MB] ?: FileSizePolicy.DEFAULT_MAX_FILE_SIZE_MB)
+            .coerceIn(FileSizePolicy.MIN_CONFIGURABLE_LIMIT_MB, FileSizePolicy.MAX_CONFIGURABLE_LIMIT_MB),
+        maxAudioCacheMb = (p[Keys.MAX_CACHE_MB] ?: 1024).coerceIn(128, 4096),
+        geminiApiKey = p[Keys.GEMINI_API_KEY] ?: "",
+        plexSyncFolderUri = p[Keys.PLEX_SYNC_FOLDER_URI] ?: ""
+    )
 
     suspend fun update(transform: (UserPreferences) -> UserPreferences) {
         context.auralisDataStore.edit { prefs ->
-            val current = UserPreferences(
-                themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { AppThemeMode.valueOf(it) }.getOrNull() }
-                    ?: AppThemeMode.SUNLIT_SAGE,
-                engineType = prefs[Keys.ENGINE_TYPE]?.let { runCatching { TtsEngineType.valueOf(it) }.getOrNull() }
-                    ?: TtsEngineType.ANDROID_SYSTEM_TTS,
-                selectedVoiceId = prefs[Keys.SELECTED_VOICE] ?: "Sulafat",
-                stylePreset = prefs[Keys.STYLE_PRESET]?.let { runCatching { NarrationStylePreset.valueOf(it) }.getOrNull() }
-                    ?: NarrationStylePreset.STORYTELLER,
-                customStyleOverride = prefs[Keys.CUSTOM_STYLE] ?: "",
-                playbackSpeed = prefs[Keys.PLAYBACK_SPEED] ?: 1.0f,
-                voicePitch = prefs[Keys.VOICE_PITCH] ?: 1.0f,
-                skipBackwardSec = prefs[Keys.SKIP_BACKWARD] ?: 15,
-                skipForwardSec = prefs[Keys.SKIP_FORWARD] ?: 30,
-                paragraphPauseMs = prefs[Keys.PARAGRAPH_PAUSE] ?: 450,
-                sleepTimerMinutes = prefs[Keys.SLEEP_TIMER] ?: 0,
-                sleepFadeOutEnabled = prefs[Keys.SLEEP_FADE_OUT] ?: true,
-                ambientSoundscape = prefs[Keys.AMBIENT_SOUNDSCAPE]?.let { runCatching { AmbientSoundscape.valueOf(it) }.getOrNull() }
-                    ?: AmbientSoundscape.NONE,
-                ambientVolume = prefs[Keys.AMBIENT_VOLUME] ?: 0.18f,
-                showReadAlongText = prefs[Keys.SHOW_READ_ALONG] ?: true,
-                autoPrefetchNextChunk = prefs[Keys.AUTO_PREFETCH] ?: true,
-                maxUploadSizeMb = prefs[Keys.MAX_UPLOAD_MB] ?: FileSizePolicy.DEFAULT_MAX_FILE_SIZE_MB,
-                maxAudioCacheMb = prefs[Keys.MAX_CACHE_MB] ?: 1024,
-                geminiApiKey = prefs[Keys.GEMINI_API_KEY] ?: "",
-                plexSyncFolderUri = prefs[Keys.PLEX_SYNC_FOLDER_URI] ?: ""
-            )
-            val updated = transform(current)
+            val updated = transform(fromPrefs(prefs))
             prefs[Keys.THEME_MODE] = updated.themeMode.name
             prefs[Keys.ENGINE_TYPE] = updated.engineType.name
             prefs[Keys.SELECTED_VOICE] = updated.selectedVoiceId
+            prefs[Keys.SELECTED_KOKORO_VOICE] = updated.selectedKokoroVoiceId
+            prefs[Keys.SELECTED_KOKORO_PACK] = updated.selectedKokoroPackId
             prefs[Keys.STYLE_PRESET] = updated.stylePreset.name
             prefs[Keys.CUSTOM_STYLE] = updated.customStyleOverride
             prefs[Keys.PLAYBACK_SPEED] = updated.playbackSpeed.coerceIn(0.5f, 3.0f)

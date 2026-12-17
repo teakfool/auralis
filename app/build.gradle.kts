@@ -1,9 +1,26 @@
+import java.net.URI
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+// Automatically fetches the official Sherpa-ONNX v2.0.4 Android AAR (Kokoro-82M ONNX runtime)
+// on first build so the Git repository stays lean without committing a 55 MB binary.
+val sherpaOnnxVersion = "2.0.4"
+val sherpaOnnxAarFile = file("libs/sherpa-onnx-$sherpaOnnxVersion.aar")
+val sherpaOnnxAarUrl =
+    "https://github.com/k2-fsa/sherpa-onnx/releases/download/v$sherpaOnnxVersion/sherpa-onnx-$sherpaOnnxVersion.aar"
+
+if (!sherpaOnnxAarFile.exists()) {
+    sherpaOnnxAarFile.parentFile.mkdirs()
+    logger.lifecycle("Downloading Sherpa-ONNX Android AAR ($sherpaOnnxVersion) for Kokoro-82M ONNX...")
+    URI(sherpaOnnxAarUrl).toURL().openStream().use { input ->
+        sherpaOnnxAarFile.outputStream().use { output -> input.copyTo(output) }
+    }
 }
 
 android {
@@ -14,12 +31,17 @@ android {
         applicationId = "com.auralis.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0-v1"
+        versionCode = 2
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
             useSupportLibrary = true
+        }
+
+        // Ship modern 64-bit & 32-bit ARM phones + x86_64 emulators while omitting legacy 32-bit x86
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
         }
     }
 
@@ -51,6 +73,9 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     testOptions {
@@ -59,6 +84,9 @@ android {
 }
 
 dependencies {
+    // Native On-Device Kokoro-82M ONNX Runtime via Sherpa-ONNX
+    implementation(files(sherpaOnnxAarFile))
+
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -89,6 +117,7 @@ dependencies {
 
     implementation(libs.pdfbox.android)
     implementation(libs.coil.compose)
+    implementation(libs.commons.compress)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

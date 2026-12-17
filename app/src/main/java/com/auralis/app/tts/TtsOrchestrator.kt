@@ -24,7 +24,7 @@ class TtsOrchestrator(
         prefs: UserPreferences,
         overrideVoiceId: String? = null
     ): SynthesisResult {
-        val voiceId = overrideVoiceId?.takeIf { it.isNotBlank() } ?: prefs.selectedVoiceId
+        val voiceId = overrideVoiceId?.takeIf { it.isNotBlank() } ?: prefs.activeVoiceIdForEngine
         val requestedEngine = engines[prefs.engineType] ?: engines[fallbackEngineType]
             ?: return SynthesisResult.Error("No TTS engine registered.", false)
 

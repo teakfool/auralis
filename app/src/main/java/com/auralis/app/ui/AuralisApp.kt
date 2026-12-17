@@ -69,6 +69,8 @@ fun AuralisApp(vm: AuralisViewModel = viewModel()) {
     val bookmarks by vm.activeBookBookmarks.collectAsState()
     val importState by vm.importState.collectAsState()
     val cacheStats by vm.cacheStats.collectAsState()
+    val kokoroInstalledPacks by vm.kokoroInstalledPacks.collectAsState()
+    val kokoroDownloadState by vm.kokoroDownloadState.collectAsState()
 
     var currentTab by remember { mutableStateOf(AuralisTab.HOME) }
     var isPlayerExpanded by remember { mutableStateOf(false) }
@@ -177,8 +179,14 @@ fun AuralisApp(vm: AuralisViewModel = viewModel()) {
                         )
                         AuralisTab.VOICES -> VoiceStudioScreen(
                             preferences = preferences,
+                            kokoroInstalledPacks = kokoroInstalledPacks,
+                            kokoroDownloadState = kokoroDownloadState,
                             onSelectEngine = vm::setEngine,
                             onSelectVoice = vm::setVoice,
+                            onSelectKokoroVoice = vm::setKokoroVoice,
+                            onSelectKokoroPack = vm::selectKokoroPack,
+                            onDownloadKokoroPack = vm::downloadKokoroPack,
+                            onDeleteKokoroPack = vm::deleteKokoroPack,
                             onSelectStylePreset = vm::setStylePreset,
                             onChangeCustomStyle = vm::setCustomStyle,
                             onChangeApiKey = vm::setGeminiApiKey,

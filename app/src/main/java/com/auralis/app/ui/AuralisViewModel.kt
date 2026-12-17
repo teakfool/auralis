@@ -45,6 +45,10 @@ class AuralisViewModel(application: Application) : AndroidViewModel(application)
     private val prefsRepo = app.preferencesRepository
     private val importManager = app.importManager
     private val audioCache = app.audioCache
+    private val kokoroManager = app.kokoroModelManager
+
+    val kokoroInstalledPacks: StateFlow<Set<String>> = kokoroManager.installedPacks
+    val kokoroDownloadState = kokoroManager.downloadState
 
     val preferences: StateFlow<UserPreferences> = prefsRepo.preferencesFlow.stateIn(
         scope = viewModelScope,
@@ -86,6 +90,9 @@ class AuralisViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch {
             libraryRepo.seedStarterBooksIfEmpty()
             refreshCacheStats()
+            preferences.collect { prefs ->
+                app.activeKokoroPackId = prefs.selectedKokoroPackId
+            }
         }
     }
 
@@ -214,6 +221,45 @@ class AuralisViewModel(application: Application) : AndroidViewModel(application)
 
     fun setVoice(voiceId: String) {
         viewModelScope.launch { prefsRepo.update { it.copy(selectedVoiceId = voiceId) } }
+    }
+
+    fun setKokoroVoice(kokoroVoiceId: String) {
+        viewModelScope.launch { prefsRepo.update { it.copy(selectedKokoroVoiceId = kokoroVoiceId) } }
+    }
+
+    fun selectKokoroPack(packId: String) {
+        app.activeKokoroPackId = packId
+        viewModelScope.launch {
+            prefsRepo.update {
+                it.copy(
+                    selectedKokoroPackId = packId,
+                    engineType = TtsEngineType.LOCAL_NEURAL_KOKORO
+                )
+            }
+        }
+    }
+
+    fun downloadKokoroPack(pack: com.auralis.app.tts.LocalNeuralVoicePack) {
+        viewModelScope.launch {
+            val result = kokoroManager.downloadAndInstallPack(pack)
+            if (result.isSuccess) {
+                app.activeKokoroPackId = pack.id
+                prefsRepo.update {
+                    it.copy(
+                        selectedKokoroPackId = pack.id,
+                        engineType = TtsEngineType.LOCAL_NEURAL_KOKORO
+                    )
+                }
+                _importState.update {
+                    it.copy(lastToast = "${pack.displayName} is ready! Enjoy 100% offline Kokoro AI narration.")
+                }
+            }
+        }
+    }
+
+    fun deleteKokoroPack(packId: String) {
+        app.localNeuralEngine.release()
+        kokoroManager.deletePack(packId)
     }
 
     fun setStylePreset(preset: NarrationStylePreset) {

@@ -19,14 +19,20 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
@@ -47,13 +53,22 @@ import com.auralis.app.model.CuratedVoices
 import com.auralis.app.model.NarrationStylePreset
 import com.auralis.app.model.TtsEngineType
 import com.auralis.app.model.UserPreferences
+import com.auralis.app.tts.KokoroDownloadState
+import com.auralis.app.tts.KokoroVoiceCatalog
 import com.auralis.app.tts.LocalNeuralVoiceCatalog
+import com.auralis.app.tts.LocalNeuralVoicePack
 
 @Composable
 fun VoiceStudioScreen(
     preferences: UserPreferences,
+    kokoroInstalledPacks: Set<String>,
+    kokoroDownloadState: KokoroDownloadState,
     onSelectEngine: (TtsEngineType) -> Unit,
     onSelectVoice: (String) -> Unit,
+    onSelectKokoroVoice: (String) -> Unit,
+    onSelectKokoroPack: (String) -> Unit,
+    onDownloadKokoroPack: (LocalNeuralVoicePack) -> Unit,
+    onDeleteKokoroPack: (String) -> Unit,
     onSelectStylePreset: (NarrationStylePreset) -> Unit,
     onChangeCustomStyle: (String) -> Unit,
     onChangeApiKey: (String) -> Unit,
@@ -72,16 +87,228 @@ fun VoiceStudioScreen(
             Column {
                 Text("Voice Studio", style = MaterialTheme.typography.displaySmall)
                 Text(
-                    "Choose your AI narrator engine, studio voice, and expressive delivery style.",
+                    "Run Kokoro-82M ONNX 100% offline on-device, or switch to Gemini 3.8 TTS for studio-directed cloud acting.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        // AI Voiceover Model Selection
+        // Featured On-Device Kokoro-82M ONNX Pack Manager
         item {
-            Text("AI Voiceover Model", style = MaterialTheme.typography.headlineSmall)
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                )
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Filled.Memory,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = "Kokoro-82M ONNX (Native Offline AI)",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Text(
+                        text = "Powered by native Sherpa-ONNX C++ runtime. Download once over Wi-Fi to narrate unlimited books privately with zero API keys.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    if (kokoroDownloadState.isDownloading || kokoroDownloadState.isExtracting) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = kokoroDownloadState.statusText,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            LinearProgressIndicator(
+                                progress = { kokoroDownloadState.progress.coerceIn(0f, 1f) },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+
+                    kokoroDownloadState.errorMessage?.let { err ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Text(
+                                text = err,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(10.dp)
+                            )
+                        }
+                    }
+
+                    LocalNeuralVoiceCatalog.recommendedPacks.forEach { pack ->
+                        val installed = pack.id in kokoroInstalledPacks
+                        val isActive = installed &&
+                            preferences.engineType == TtsEngineType.LOCAL_NEURAL_KOKORO &&
+                            preferences.selectedKokoroPackId == pack.id
+                        val isBusy = kokoroDownloadState.isDownloading || kokoroDownloadState.isExtracting
+
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                            border = if (isActive) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(14.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            Text(pack.displayName, style = MaterialTheme.typography.titleMedium)
+                                            if (pack.recommended) {
+                                                Spacer(Modifier.width(6.dp))
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.18f)
+                                                ) {
+                                                    Text(
+                                                        "Recommended",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.secondary,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        Text(
+                                            "${pack.downloadSizeMb} MB · ${pack.speakerCount} voices · ${pack.language}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+
+                                    if (installed) {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            FilledTonalButton(
+                                                onClick = { onSelectKokoroPack(pack.id) },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                                shape = RoundedCornerShape(12.dp)
+                                            ) {
+                                                Text(if (isActive) "Active" else "Use")
+                                            }
+                                            IconButton(onClick = { onDeleteKokoroPack(pack.id) }) {
+                                                Icon(
+                                                    Icons.Filled.DeleteOutline,
+                                                    contentDescription = "Delete pack",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Button(
+                                            onClick = { onDownloadKokoroPack(pack) },
+                                            enabled = !isBusy,
+                                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                            shape = RoundedCornerShape(12.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Install")
+                                        }
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = pack.qualityNote,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Kokoro-82M 11-Voice Narrator Picker
+        item {
+            Text("Kokoro-82M Offline Narrators", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "11 studio-trained US & UK voices synthesized natively on your device.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(10.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(KokoroVoiceCatalog.all, key = { it.id }) { voice ->
+                    val selected = preferences.selectedKokoroVoiceId.equals(voice.id, ignoreCase = true)
+                    Card(
+                        modifier = Modifier
+                            .width(178.dp)
+                            .clickable {
+                                onSelectKokoroVoice(voice.id)
+                                onSelectEngine(TtsEngineType.LOCAL_NEURAL_KOKORO)
+                            },
+                        shape = RoundedCornerShape(18.dp),
+                        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                            }
+                        )
+                    ) {
+                        Column(modifier = Modifier.padding(14.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(voice.displayName, style = MaterialTheme.typography.titleMedium)
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.16f)
+                                ) {
+                                    Text(
+                                        voice.accent,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = voice.toneTag,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = voice.idealFor,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                minLines = 2
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // All Voiceover Engines Selector
+        item {
+            Text("All Voiceover Engines", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TtsEngineType.entries.forEach { engine ->
@@ -106,7 +333,7 @@ fun VoiceStudioScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = engine.displayName,
                                         style = MaterialTheme.typography.titleMedium,
@@ -152,17 +379,17 @@ fun VoiceStudioScreen(
             }
         }
 
-        // Gemini API Key section (shown whenever Gemini model is chosen or user wants to configure it)
+        // Gemini API Key section
         item {
             Card(
                 shape = RoundedCornerShape(20.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text("Gemini 3.8 TTS API Key (Stored Locally)", style = MaterialTheme.typography.titleMedium)
+                    Text("Gemini 3.8 TTS Cloud API Key (Optional)", style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        "Required for Gemini 3.8 Flash & Flash-Lite studio voices. Leave blank to enjoy instant offline narration.",
+                        "Optional — only needed for Gemini 3.8 Flash & Flash-Lite cloud narration. Kokoro-82M ONNX & Android TTS require no API key.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -189,12 +416,12 @@ fun VoiceStudioScreen(
             }
         }
 
-        // Curated Studio Narrator Picker
+        // Curated Gemini Studio Narrator Picker
         item {
-            Text("Curated Studio Narrators", style = MaterialTheme.typography.headlineSmall)
+            Text("Gemini 3.8 Cloud Studio Voices", style = MaterialTheme.typography.headlineSmall)
             Spacer(Modifier.height(4.dp))
             Text(
-                "30+ Gemini studio voices available — start with our top audiobook favorites.",
+                "30+ Gemini studio voices with controllable acting style & 130+ languages.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -294,40 +521,6 @@ fun VoiceStudioScreen(
                         onValueChange = { onChangeParagraphPause(it.toInt()) },
                         valueRange = 100f..1200f
                     )
-                }
-            }
-        }
-
-        // On-Device Neural Voice Packs Catalog preview
-        item {
-            Text("On-Device Neural Packs (Offline Roadmap)", style = MaterialTheme.typography.headlineSmall)
-            Spacer(Modifier.height(8.dp))
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                LocalNeuralVoiceCatalog.recommendedPacks.forEach { pack ->
-                    Surface(
-                        shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(pack.displayName, style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "${pack.downloadSizeMb} MB",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            Text(
-                                "${pack.architecture} · ${pack.language} — ${pack.qualityNote}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
                 }
             }
         }

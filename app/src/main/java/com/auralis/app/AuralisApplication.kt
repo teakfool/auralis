@@ -10,6 +10,7 @@ import com.auralis.app.model.TtsEngineType
 import com.auralis.app.tts.AndroidSystemTtsEngine
 import com.auralis.app.tts.AudioChunkCache
 import com.auralis.app.tts.GeminiTtsEngine
+import com.auralis.app.tts.KokoroModelManager
 import com.auralis.app.tts.LocalNeuralTtsEngine
 import com.auralis.app.tts.TtsOrchestrator
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
@@ -32,11 +33,20 @@ class AuralisApplication : Application() {
     lateinit var audioCache: AudioChunkCache
         private set
 
+    lateinit var kokoroModelManager: KokoroModelManager
+        private set
+
+    lateinit var localNeuralEngine: LocalNeuralTtsEngine
+        private set
+
     lateinit var ttsOrchestrator: TtsOrchestrator
         private set
 
     lateinit var systemTtsEngine: AndroidSystemTtsEngine
         private set
+
+    @Volatile
+    var activeKokoroPackId: String = "kokoro-int8-en-v0_19"
 
     override fun onCreate() {
         super.onCreate()
@@ -56,9 +66,11 @@ class AuralisApplication : Application() {
         importManager = LibraryImportManager(applicationContext)
 
         audioCache = AudioChunkCache(File(filesDir, "audio_narration_cache"))
+        kokoroModelManager = KokoroModelManager(File(filesDir, "kokoro_onnx_models"))
         systemTtsEngine = AndroidSystemTtsEngine(applicationContext)
-        val localNeuralEngine = LocalNeuralTtsEngine(
-            modelsDir = File(filesDir, "onnx_voice_packs"),
+        localNeuralEngine = LocalNeuralTtsEngine(
+            modelManager = kokoroModelManager,
+            preferredPackIdProvider = { activeKokoroPackId },
             fallbackEngine = systemTtsEngine
         )
         val geminiFlashEngine = GeminiTtsEngine(TtsEngineType.GEMINI_FLASH_TTS)

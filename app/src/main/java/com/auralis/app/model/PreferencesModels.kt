@@ -46,10 +46,10 @@ enum class TtsEngineType(
     ),
     LOCAL_NEURAL_KOKORO(
         id = "local_neural_kokoro",
-        displayName = "On-Device Neural (Kokoro / Piper)",
-        modelId = "kokoro-82m-onnx",
-        badge = "100% Private",
-        description = "Local ONNX neural voice packs stored on device. Zero cloud cost, works on flights & commutes.",
+        displayName = "Kokoro-82M ONNX (On-Device AI)",
+        modelId = "kokoro-int8-en-v0_19",
+        badge = "100% Offline AI",
+        description = "Real native Sherpa-ONNX Kokoro-82M neural narrator running directly on your phone. 11 US/UK voices, zero API cost, complete privacy.",
         requiresApiKey = false,
         offlineCapable = true
     ),
@@ -203,8 +203,10 @@ enum class AmbientSoundscape(
  */
 data class UserPreferences(
     val themeMode: AppThemeMode = AppThemeMode.SUNLIT_SAGE,
-    val engineType: TtsEngineType = TtsEngineType.ANDROID_SYSTEM_TTS,
+    val engineType: TtsEngineType = TtsEngineType.LOCAL_NEURAL_KOKORO,
     val selectedVoiceId: String = "Sulafat",
+    val selectedKokoroVoiceId: String = "af_bella",
+    val selectedKokoroPackId: String = "kokoro-int8-en-v0_19",
     val stylePreset: NarrationStylePreset = NarrationStylePreset.STORYTELLER,
     val customStyleOverride: String = "",
     val playbackSpeed: Float = 1.0f,
@@ -225,4 +227,10 @@ data class UserPreferences(
 ) {
     val effectiveStylePrompt: String
         get() = customStyleOverride.trim().ifEmpty { stylePreset.styleInstruction }
+
+    val activeVoiceIdForEngine: String
+        get() = when (engineType) {
+            TtsEngineType.LOCAL_NEURAL_KOKORO -> selectedKokoroVoiceId
+            else -> selectedVoiceId
+        }
 }
