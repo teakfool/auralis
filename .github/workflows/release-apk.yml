@@ -1,0 +1,76 @@
+name: Build & Publish Android Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v1.0.0)'
+        required: true
+        default: 'v1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Run Unit Tests
+        run: ./gradlew testDebugUnitTest --no-daemon
+
+      - name: Build Full Kokoro-82M ONNX Debug APK
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare Release APK
+        env:
+          TAG_NAME: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk "auralis-${TAG_NAME}-debug.apk"
+          ls -lh "auralis-${TAG_NAME}-debug.apk"
+
+      - name: Publish GitHub Release with APK
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ inputs.tag || github.ref_name }}
+        run: |
+          cat <<'EOF' > release_notes.md
+          ## 🎧 Auralis — Personal AI Audiobook Studio for Android
+
+          Download the attached **`.apk`** file below and install directly on any **Android 8.0+ (API 26+)** phone!
+
+          ### Highlights
+          - **Native On-Device Kokoro-82M ONNX AI Voices** powered by Sherpa-ONNX v2.0.4 C++ JNI (`arm64-v8a`, `armeabi-v7a`, `x86_64`) with one-tap in-app download of the **98 MB** `kokoro-int8-en-v0_19` pack (11 US & UK voices) or **126 MB** multilingual pack (53 speakers).
+          - **Cloud Studio Option:** Google Gemini 3.8 Flash TTS (`gemini-3.8-flash-tts`) & Flash-Lite TTS (`gemini-3.8-flash-lite-tts`) with `speech_metadata.style` acting & 30+ studio voices.
+          - **Zero-Setup Offline Playback:** Works immediately on first launch with two pre-loaded starter books.
+          - **Substantial Book Uploads (500 MB default, up to 1 GB):** Streaming page-by-page PDF (PDFBox-Android), EPUB, DOCX, TXT, and Markdown ingestion + Plex-style Local Folder Sync.
+          - **Audible-Style Player & Deep Personalization:** 4 Material 3 themes (*Sunlit Sage*, *Nordic Mist*, *Warm Paper*, *Twilight Indigo*), Read-Along passage view, 0.5x–3.0x speed, sleep timer with 10-second fade-out, bookmarks, WAV offline cache, and procedural background soundscapes.
+
+          ### Quick Start After Installing
+          1. Press **Play** on *The Lighthouse Keeper's Almanac* right on Home to verify immediate offline playback.
+          2. Open the **Voices** tab → tap **Install** on **Kokoro-82M INT8 (98 MB)** → pick **Bella**, **Sarah**, **Adam**, or **George** for 100% offline neural narration!
+          3. Tap **Import Book** (or **Sync Folder**) to load your own PDFs, EPUBs, or DOCX files.
+          EOF
+
+          if gh release view "${TAG_NAME}" >/dev/null 2>&1; then
+            gh release upload "${TAG_NAME}" "auralis-${TAG_NAME}-debug.apk" --clobber
+          else
+            gh release create "${TAG_NAME}" "auralis-${TAG_NAME}-debug.apk" \
+              --title "Auralis ${TAG_NAME} — Offline Kokoro-82M ONNX & Gemini 3.8 TTS Audiobook Studio" \
+              --notes-file release_notes.md
+          fi
